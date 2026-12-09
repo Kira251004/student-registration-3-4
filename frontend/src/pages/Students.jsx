@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import API_URL from "../services/api.js";
+import API_URL, { authHeaders } from "../services/api.js";
 
 const emptyStudent = { first_name: "", last_name: "", email: "", phone: "", address: "" };
 
@@ -8,7 +8,7 @@ export default function Students() {
   const [students, setStudents] = useState([]);
   const [listMessage, setListMessage] = useState("");
 
-  // Search by ID (3.4, Part 3)
+  // Search by ID
   const [studentId, setStudentId] = useState("");
   const [student, setStudent] = useState(null);
   const [message, setMessage] = useState("");
@@ -19,7 +19,9 @@ export default function Students() {
 
   const loadStudents = async () => {
     try {
-      const response = await fetch(`${API_URL}/students`, { credentials: "include" });
+      const response = await fetch(`${API_URL}/students`, {
+        headers: authHeaders(), // Authorization: Bearer <token>
+      });
       const data = await response.json();
 
       if (!response.ok) {
@@ -37,13 +39,13 @@ export default function Students() {
   }, []);
 
   const handleSearch = async (event) => {
-    event.preventDefault(); // stop the page from reloading
+    event.preventDefault();
     setStudent(null);
     setMessage("");
 
     try {
       const response = await fetch(`${API_URL}/students/${encodeURIComponent(studentId.trim())}`, {
-        credentials: "include", // send the session cookie so requireAuth lets us in
+        headers: authHeaders(), // the backend's verifyToken checks this
       });
       const data = await response.json();
 
@@ -69,8 +71,7 @@ export default function Students() {
     try {
       const response = await fetch(`${API_URL}/students`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include", // POST requests to protected routes need the cookie too
+        headers: authHeaders({ "Content-Type": "application/json" }), // JSON + token
         body: JSON.stringify(newStudent),
       });
       const data = await response.json();
@@ -82,7 +83,7 @@ export default function Students() {
 
       setAddMessage(`Student added with ID ${data.studentId}`);
       setNewStudent(emptyStudent);
-      loadStudents(); // refresh the table
+      loadStudents();
     } catch (error) {
       setAddMessage("Could not reach the server.");
     }
@@ -123,75 +124,3 @@ export default function Students() {
             </dd>
             <dt>Email</dt>
             <dd>{student.email}</dd>
-            <dt>Phone</dt>
-            <dd>{student.phone || "—"}</dd>
-            <dt>Address</dt>
-            <dd>{student.address || "—"}</dd>
-          </dl>
-        )}
-      </section>
-
-      <section className="card">
-        <h2>All Students</h2>
-        {listMessage && <p className="alert alert-error">{listMessage}</p>}
-
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Phone</th>
-                <th>Address</th>
-              </tr>
-            </thead>
-            <tbody>
-              {students.map((s) => (
-                <tr key={s.student_id}>
-                  <td>{s.student_id}</td>
-                  <td>
-                    {s.first_name} {s.last_name}
-                  </td>
-                  <td>{s.email}</td>
-                  <td>{s.phone}</td>
-                  <td>{s.address}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section className="card">
-        <h2>Add a Student</h2>
-        <form className="form-grid" onSubmit={handleAdd}>
-          <label>
-            First name
-            <input name="first_name" value={newStudent.first_name} onChange={handleChange} required />
-          </label>
-          <label>
-            Last name
-            <input name="last_name" value={newStudent.last_name} onChange={handleChange} required />
-          </label>
-          <label>
-            Email
-            <input type="email" name="email" value={newStudent.email} onChange={handleChange} required />
-          </label>
-          <label>
-            Phone
-            <input name="phone" value={newStudent.phone} onChange={handleChange} />
-          </label>
-          <label>
-            Address
-            <input name="address" value={newStudent.address} onChange={handleChange} />
-          </label>
-          <button type="submit" className="btn">
-            Add Student
-          </button>
-        </form>
-        {addMessage && <p className="alert alert-success">{addMessage}</p>}
-      </section>
-    </>
-  );
-}

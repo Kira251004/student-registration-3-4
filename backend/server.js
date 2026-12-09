@@ -2,63 +2,37 @@ import "dotenv/config";
 import express from "express";
 import cors from "cors";
 import bcrypt from "bcrypt";
-import session from "express-session";
-import MySQLStoreFactory from "express-mysql-session";
+import jwt from "jsonwebtoken";
 import db from "./config/db.js";
+import verifyToken from "./middleware/verifyToken.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
-const SESSION_COOKIE = "srs_session";
 
-// ---------- Session store (3.4, Part 1.5) ----------
-// Sessions are saved in the same MySQL database as the rest of the app.
-// We reuse the pool from config/db.js, so the connection settings live in one place.
-const MySQLStore = MySQLStoreFactory(session);
-const sessionStore = new MySQLStore({ createDatabaseTable: true }, db);
+// Stop right away if the secret is missing (a common deployment mistake)
+if (!process.env.JWT_SECRET) {
+  console.error("JWT_SECRET is missing. Add it to backend/.env or to Render's Environment settings.");
+  process.exit(1);
+}
 
-// ---------- Middleware (order matters, 3.4 Part 1.6) ----------
-// 1. CORS: let the React app (port 5173) send cookies to this server (port 5000)
-app.use(
-  cors({
-    origin: process.env.CLIENT_ORIGIN, // the exact frontend URL, never "*"
-    credentials: true,
-  })
-);
+// ---------- CORS (3.5, Part 2.3) ----------
+// Allow the local Vite app and the deployed frontend (set CLIENT_URL on Render).
+// No credentials: true needed, because JWTs travel in a header, not a cookie.
+const allowedOrigins = ["http://localhost:5173", process.env.CLIENT_URL].filter(Boolean);
 
-// 2. Read JSON request bodies (req.body)
+app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
 
-// 3. Sessions: must come before the routes that use req.session
-app.use(
-  session({
-    name: SESSION_COOKIE, // the cookie's name (the lesson calls this option "key")
-    secret: process.env.SESSION_SECRET,
-    store: sessionStore,
-    resave: false,
-    saveUninitialized: false,
-    cookie: {
-      httpOnly: true, // browser JavaScript can't read the cookie
-      secure: false, // fine for local http; use true with https in production
-      sameSite: "lax",
-      maxAge: 1000 * 60 * 60, // 1 hour
-    },
-  })
-);
+// ---------- Health checks ----------
+app.get("/", (req, res) => {
+  res.json({ message: "Student Registration API is running" });
+});
 
-// ---------- Authentication middleware (3.4, Part 1.8) ----------
-const requireAuth = (req, res, next) => {
-  if (!req.session.user) {
-    return res.status(401).json({ message: "Please sign in to continue" });
-  }
-  next();
-};
-
-// ---------- Health check ----------
 app.get("/api", (req, res) => {
   res.json({ message: "Student Registration API is running" });
 });
 
-// ---------- Signup ----------
+// ---------- Signup (public) ----------
 app.post("/api/signup", async (req, res) => {
   const { email, password, role } = req.body ?? {};
 
@@ -87,7 +61,7 @@ app.post("/api/signup", async (req, res) => {
   }
 });
 
-// ---------- Signin: now creates a session (3.4, Part 1.7) ----------
+// ---------- Signin: returns a JWT (3.5, Part 1.5) ----------
 app.post("/api/signin", async (req, res) => {
   const { email, password } = req.body ?? {};
 
@@ -112,35 +86,29 @@ app.post("/api/signin", async (req, res) => {
       return res.status(401).json({ message: "Invalid email or password" });
     }
 
-    // Store only what identifies the user, never the password
-    req.session.user = { id: user.user_id, email: user.email, role: user.role };
+    // Payload = claims about the user. Never put a password or hash in here:
+    // the payload is only encoded, not encrypted, so anyone can read it.
+    const payload = { id: user.user_id, email: user.email, role: user.role };
 
-    res.json({ message: "Signin successful", user: req.session.user });
+    const token = jwt.sign(payload, process.env.JWT_SECRET, {
+      expiresIn: process.env.JWT_EXPIRES_IN || "1h",
+    });
+
+    res.json({ message: "Signin successful", token, user: payload });
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: "Server error during signin" });
   }
 });
 
-// ---------- Profile: who is signed in? (3.4, Part 1.9) ----------
-app.get("/api/profile", requireAuth, (req, res) => {
-  res.json({ user: req.session.user });
+// ---------- Profile: who does this token belong to? ----------
+app.get("/api/profile", verifyToken, (req, res) => {
+  const { id, email, role } = req.user;
+  res.json({ user: { id, email, role } });
 });
 
-// ---------- Logout: destroy the session (3.4, Part 1.10) ----------
-app.post("/api/logout", (req, res) => {
-  req.session.destroy((err) => {
-    if (err) {
-      console.error(err);
-      return res.status(500).json({ message: "Could not log out" });
-    }
-    res.clearCookie(SESSION_COOKIE); // must match the cookie name above
-    res.json({ message: "Logout successful" });
-  });
-});
-
-// ---------- Students (protected, 3.4 Part 1.11) ----------
-app.get("/api/students", requireAuth, async (req, res) => {
+// ---------- Students (protected) ----------
+app.get("/api/students", verifyToken, async (req, res) => {
   try {
     const [rows] = await db.query("SELECT * FROM students ORDER BY student_id");
     res.json(rows);
@@ -150,8 +118,7 @@ app.get("/api/students", requireAuth, async (req, res) => {
   }
 });
 
-// ---------- Search a student by ID (3.4, Part 3.2) ----------
-app.get("/api/students/:id", requireAuth, async (req, res) => {
+app.get("/api/students/:id", verifyToken, async (req, res) => {
   const studentId = Number(req.params.id);
 
   if (!Number.isInteger(studentId) || studentId <= 0) {
@@ -159,7 +126,6 @@ app.get("/api/students/:id", requireAuth, async (req, res) => {
   }
 
   try {
-    // The ? is a placeholder, so user input is never pasted into the SQL itself
     const [rows] = await db.query("SELECT * FROM students WHERE student_id = ?", [studentId]);
 
     if (rows.length === 0) {
@@ -173,7 +139,7 @@ app.get("/api/students/:id", requireAuth, async (req, res) => {
   }
 });
 
-app.post("/api/students", requireAuth, async (req, res) => {
+app.post("/api/students", verifyToken, async (req, res) => {
   const { first_name, last_name, email, phone, address } = req.body ?? {};
 
   if (!first_name || !last_name || !email) {
@@ -196,7 +162,7 @@ app.post("/api/students", requireAuth, async (req, res) => {
 });
 
 // ---------- Courses (protected) ----------
-app.get("/api/courses", requireAuth, async (req, res) => {
+app.get("/api/courses", verifyToken, async (req, res) => {
   try {
     const [rows] = await db.query("SELECT * FROM courses ORDER BY course_code");
     res.json(rows);
@@ -206,7 +172,7 @@ app.get("/api/courses", requireAuth, async (req, res) => {
   }
 });
 
-app.post("/api/courses", requireAuth, async (req, res) => {
+app.post("/api/courses", verifyToken, async (req, res) => {
   const { course_code, course_name, credits } = req.body ?? {};
 
   if (!course_code || !course_name) {
@@ -229,7 +195,7 @@ app.post("/api/courses", requireAuth, async (req, res) => {
 });
 
 // ---------- Enrolments (protected) ----------
-app.get("/api/enrollments", requireAuth, async (req, res) => {
+app.get("/api/enrollments", verifyToken, async (req, res) => {
   try {
     const [rows] = await db.query(`
       SELECT e.enrollment_id,
@@ -249,7 +215,7 @@ app.get("/api/enrollments", requireAuth, async (req, res) => {
   }
 });
 
-app.post("/api/enrollments", requireAuth, async (req, res) => {
+app.post("/api/enrollments", verifyToken, async (req, res) => {
   const { student_id, course_id, enrollment_date } = req.body ?? {};
 
   if (!student_id || !course_id) {

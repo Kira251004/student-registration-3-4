@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import API_URL from "../services/api.js";
+import API_URL, { authHeaders } from "../services/api.js";
 
 export default function Enrolments() {
   const [enrollments, setEnrollments] = useState([]);
@@ -8,9 +8,9 @@ export default function Enrolments() {
   const [form, setForm] = useState({ student_id: "", course_id: "" });
   const [message, setMessage] = useState("");
 
-  const options = { credentials: "include" };
-
   const loadAll = async () => {
+    const options = { headers: authHeaders() }; // Authorization: Bearer <token>
+
     try {
       // Three requests at the same time
       const [enrRes, stuRes, couRes] = await Promise.all([
@@ -43,8 +43,7 @@ export default function Enrolments() {
     try {
       const response = await fetch(`${API_URL}/enrollments`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
+        headers: authHeaders({ "Content-Type": "application/json" }), // JSON + token
         body: JSON.stringify({
           student_id: Number(form.student_id),
           course_id: Number(form.course_id),

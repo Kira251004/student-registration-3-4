@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import API_URL from "../services/api.js";
+import API_URL, { authHeaders } from "../services/api.js";
 
 const emptyCourse = { course_code: "", course_name: "", credits: 3 };
 
@@ -10,8 +10,11 @@ export default function Courses() {
 
   const loadCourses = async () => {
     try {
-      const response = await fetch(`${API_URL}/courses`, { credentials: "include" });
+      const response = await fetch(`${API_URL}/courses`, {
+        headers: authHeaders(), // Authorization: Bearer <token>
+      });
       const data = await response.json();
+
       if (response.ok) setCourses(data);
       else setMessage(data.message || "Could not load courses");
     } catch (error) {
@@ -35,8 +38,7 @@ export default function Courses() {
     try {
       const response = await fetch(`${API_URL}/courses`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
+        headers: authHeaders({ "Content-Type": "application/json" }), // JSON + token
         body: JSON.stringify(newCourse),
       });
       const data = await response.json();
@@ -93,7 +95,14 @@ export default function Courses() {
           </label>
           <label>
             Credits
-            <input type="number" min="1" max="6" name="credits" value={newCourse.credits} onChange={handleChange} />
+            <input
+              type="number"
+              min="1"
+              max="6"
+              name="credits"
+              value={newCourse.credits}
+              onChange={handleChange}
+            />
           </label>
           <button type="submit" className="btn">
             Add Course

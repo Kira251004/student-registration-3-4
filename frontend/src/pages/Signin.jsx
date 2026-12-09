@@ -8,7 +8,7 @@ export default function Signin() {
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
 
-  const { setUser } = useAuth();
+  const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const notice = location.state?.message; // e.g. "You have been logged out."
@@ -18,10 +18,10 @@ export default function Signin() {
     setMessage("");
 
     try {
+      // Signin is public, so no token is needed here
       const response = await fetch(`${API_URL}/signin`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        credentials: "include", // lets the browser store the session cookie
         body: JSON.stringify({ email, password }),
       });
 
@@ -32,7 +32,7 @@ export default function Signin() {
         return;
       }
 
-      setUser(data.user); // share the signed-in user with the whole app
+      login(data.token, data.user); // save the token and user
       navigate("/students"); // go to a protected page
     } catch (error) {
       setMessage("Could not reach the server. Is the backend running?");
