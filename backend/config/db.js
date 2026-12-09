@@ -1,7 +1,10 @@
 import "dotenv/config";
 import mysql from "mysql2/promise";
 
-// A pool keeps a few connections open and reuses them for every request
+// Hosted databases (like TiDB Cloud) require an encrypted connection.
+// Set DB_SSL=true on Render; leave it unset for local MySQL.
+const useSsl = process.env.DB_SSL === "true";
+
 const db = mysql.createPool({
   host: process.env.DB_HOST,
   port: Number(process.env.DB_PORT),
@@ -10,9 +13,11 @@ const db = mysql.createPool({
   database: process.env.DB_NAME,
   waitForConnections: true,
   connectionLimit: 10,
-  // MySQL and the backend run on the same computer, so it's safe to let
+  enableKeepAlive: true, // keeps idle connections alive over the internet
+  // Local MySQL and the backend run on the same computer, so it's safe to let
   // mysql2 fetch the server's public key for the password exchange
   allowPublicKeyRetrieval: true,
+  ssl: useSsl ? { minVersion: "TLSv1.2", rejectUnauthorized: true } : undefined,
 });
 
 export default db;

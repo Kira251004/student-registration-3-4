@@ -124,3 +124,75 @@ export default function Students() {
             </dd>
             <dt>Email</dt>
             <dd>{student.email}</dd>
+            <dt>Phone</dt>
+            <dd>{student.phone || "—"}</dd>
+            <dt>Address</dt>
+            <dd>{student.address || "—"}</dd>
+          </dl>
+        )}
+      </section>
+
+      <section className="card">
+        <h2>All Students</h2>
+        {listMessage && <p className="alert alert-error">{listMessage}</p>}
+
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Phone</th>
+                <th>Address</th>
+              </tr>
+            </thead>
+            <tbody>
+              {students.map((s) => (
+                <tr key={s.student_id}>
+                  <td>{s.student_id}</td>
+                  <td>
+                    {s.first_name} {s.last_name}
+                  </td>
+                  <td>{s.email}</td>
+                  <td>{s.phone}</td>
+                  <td>{s.address}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="card">
+        <h2>Add a Student</h2>
+        <form className="form-grid" onSubmit={handleAdd}>
+          <label>
+            First name
+            <input name="first_name" value={newStudent.first_name} onChange={handleChange} required />
+          </label>
+          <label>
+            Last name
+            <input name="last_name" value={newStudent.last_name} onChange={handleChange} required />
+          </label>
+          <label>
+            Email
+            <input type="email" name="email" value={newStudent.email} onChange={handleChange} required />
+          </label>
+          <label>
+            Phone
+            <input name="phone" value={newStudent.phone} onChange={handleChange} />
+          </label>
+          <label>
+            Address
+            <input name="address" value={newStudent.address} onChange={handleChange} />
+          </label>
+          <button type="submit" className="btn">
+            Add Student
+          </button>
+        </form>
+        {addMessage && <p className="alert alert-success">{addMessage}</p>}
+      </section>
+    </>
+  );
+}
