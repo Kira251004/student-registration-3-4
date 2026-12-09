@@ -1,0 +1,40 @@
+:root {
+  --bg: #f4f6fb;
+  --card: #ffffff;
+  --text: #1f2937;
+  --muted: #6b7280;
+  --border: #e2e5ec;
+  --primary: #2f5bea;
+  --primary-dark: #2449c4;
+  --success-bg: #e7f6ec;
+  --success-text: #1e6b3a;
+  --error-bg: #fdecec;
+  --error-text: #a12626;
+
+  font-family: "Segoe UI", Roboto, Arial, sans-serif;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+h1 {
+  font-size: 1.6rem;
+  margin: 0 0 0.5rem;
+}
+
+h2 {
+  font-size: 1.2rem;
+  margin: 0 0 0.75rem;
+}
+
+a {
+  color: var(--primary);
+}
